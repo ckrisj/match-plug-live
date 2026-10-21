@@ -37,8 +37,7 @@ export interface MatchPrediction {
   prediction: string;
   away_team_name: string;
   away_team_logo: string;
-  /** WON / LOST / CANCELLED once graded, null before. */
-  outcome?: string | null;
+  result: string;
 }
 
 /** Market published on the homepage, used as the last-resort table here. */
