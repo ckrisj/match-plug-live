@@ -13,20 +13,18 @@ import {
   TrendingUp,
   Trophy,
   Wallet,
+  X,
 } from "lucide-react";
 import {
-  CHANNEL_STATS,
-  LIVE_MATCHES,
+  INPLAY_URL,
   TELEGRAM_CHANNEL_URL,
-  type InplayMatch,
-  type InplayTeam,
+  type InplayPick,
+  inplayPicksOf,
 } from "@/components/utils/inplayData";
 
-const MAX_MINUTE: Record<InplayMatch["status"], number> = {
-  "1H": 45,
-  HT: 45,
-  "2H": 90,
-};
+/** How many matches are shown, and how often an open page asks for news. */
+const SHOWN = 2;
+const REFRESH_MS = 60_000;
 
 const VIP_FEATURES = [
   {
@@ -49,16 +47,16 @@ const VIP_FEATURES = [
   },
   {
     icon: TrendingUp,
-    title: "High\nWin Rate",
+    title: "Open\nResults",
     note: "",
-    tagline: "Consistency. Profit. Success.",
+    tagline: "Wins and losses, both shown",
   },
 ] as const;
 
 const BENEFITS = [
   { icon: BellRing, label: "Instant in-play alerts" },
   { icon: Wallet, label: "Free — no card needed" },
-  { icon: Check, label: `${CHANNEL_STATS.hitRate} in-play hit rate` },
+  { icon: Check, label: "Every result shown, won or lost" },
 ] as const;
 
 const TelegramIcon: React.FC<{ className?: string }> = ({
@@ -78,171 +76,202 @@ const TelegramIcon: React.FC<{ className?: string }> = ({
   </svg>
 );
 
-const TeamRow: React.FC<{ team: InplayTeam }> = ({ team }) => (
+const TeamRow: React.FC<{
+  name: string;
+  logo: string | null;
+  score: number | null;
+}> = ({ name, logo, score }) => (
   <div className="flex items-center justify-between gap-3">
     <div className="flex min-w-0 items-center gap-3">
-      {team.logo ? (
+      {logo ? (
         <img
-          src={team.logo}
-          alt={`${team.name} logo`}
+          src={logo}
+          alt=""
           width={32}
           height={32}
-          className="h-8 w-8 flex-shrink-0 rounded object-contain"
+          className="h-8 w-8 flex-shrink-0 object-contain"
         />
       ) : (
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-[10px] font-bold text-white/80">
-          {team.short}
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-[10px] font-bold text-white/80"
+        >
+          {name.slice(0, 3).toUpperCase()}
         </span>
       )}
-      <span className="truncate text-sm font-medium text-white">
-        {team.name}
-      </span>
+      <span className="truncate text-sm font-medium text-white">{name}</span>
     </div>
-    <span className="text-xl font-bold tabular-nums text-white">
-      {team.score}
-    </span>
+    {score !== null && (
+      <span className="text-xl font-bold tabular-nums text-white">{score}</span>
+    )}
   </div>
 );
 
-const MatchCard: React.FC<{ match: InplayMatch; minute: number }> = ({
-  match,
-  minute,
-}) => (
-  <div
-    className={`flex flex-col overflow-hidden rounded-2xl border bg-[#161B27] ${
-      match.locked ? "border-white/10" : "border-[#03DD3C]/40"
-    }`}
-  >
-    {/* Status bar */}
-    <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
-      <span className="flex items-center gap-1.5">
-        <span className="relative flex h-2 w-2">
-          {match.status !== "HT" && (
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#03DD3C] opacity-75" />
+/** "21 Dec", in UTC so the server and the visitor's browser agree. */
+const dayOf = (pick: InplayPick): string => {
+  const ms = pick.kickoffMs ?? Date.parse(pick.postedAt ?? "");
+
+  return Number.isFinite(ms)
+    ? new Date(ms).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      })
+    : "";
+};
+
+const RESULT = {
+  won: { label: "Won", Icon: Check, tone: "bg-[#03DD3C]/15 text-[#03DD3C]" },
+  lost: { label: "Lost", Icon: X, tone: "bg-[#FF6B6B]/15 text-[#FF8A8A]" },
+  void: { label: "Void", Icon: null, tone: "bg-white/10 text-white/70" },
+} as const;
+
+const MatchCard: React.FC<{ pick: InplayPick }> = ({ pick }) => {
+  const { score } = pick;
+  const live = score?.live === true;
+  const halfTime = score?.status === "HT";
+  const result = pick.result ? RESULT[pick.result] : null;
+  const ResultIcon = result?.Icon;
+
+  return (
+    <div
+      className={`flex flex-col overflow-hidden rounded-2xl border bg-[#161B27] ${
+        live ? "border-[#03DD3C]/40" : "border-white/10"
+      }`}
+    >
+      {/* Status bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+        <span className="flex flex-shrink-0 items-center gap-1.5">
+          {live && (
+            <span className="relative flex h-2 w-2">
+              {!halfTime && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#03DD3C] opacity-75" />
+              )}
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#03DD3C]" />
+            </span>
           )}
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#03DD3C]" />
+          <span
+            className={`text-[10px] font-bold uppercase tracking-wide ${
+              live ? "text-[#03DD3C]" : "text-white/70"
+            }`}
+          >
+            {live ? "Live" : dayOf(pick)}
+          </span>
         </span>
-        <span className="text-[10px] font-bold uppercase tracking-wide text-[#03DD3C]">
-          {match.status === "HT" ? "Half Time" : "Live"}
+        <span className="truncate text-[11px] font-medium text-white/60">
+          {[pick.country, pick.league].filter(Boolean).join(" · ")}
         </span>
-      </span>
-      <span className="truncate text-[11px] font-medium text-white/50">
-        {match.league}
-      </span>
-      <span className="flex-shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold tabular-nums text-white">
-        {match.status === "HT" ? "HT" : `${minute}'`}
-      </span>
-    </div>
-
-    {/* Score */}
-    <div className="flex flex-col gap-3 px-4 py-4">
-      <TeamRow team={match.home} />
-      <TeamRow team={match.away} />
-    </div>
-
-    {/* Tip — locked or shown as proof */}
-    <div className="mt-auto border-t border-white/10 px-4 py-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-white/40">
-          In-play tip
-        </span>
-        <span className="flex items-center gap-1 text-[11px] font-medium text-white/40">
-          <TelegramIcon className="h-3.5 w-3.5" />
-          sent {match.sentAt}&apos;
-        </span>
+        {score && (live || halfTime) && (
+          <span className="flex-shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold tabular-nums text-white">
+            {halfTime || score.minute === null
+              ? live
+                ? score.status
+                : "Half-time score"
+              : `${score.minute}'`}
+          </span>
+        )}
       </div>
 
-      {match.locked ? (
-        <>
-          <div className="relative flex items-center justify-center overflow-hidden rounded-xl bg-white/5 py-3">
-            <span
-              aria-hidden="true"
-              className="select-none blur-[6px] text-sm font-semibold text-white"
-            >
-              {match.tip} @ {match.odds}
-            </span>
-            <span className="absolute inset-0 flex items-center justify-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-[#03DD3C]" />
-              <span className="text-[11px] font-bold uppercase tracking-wide text-white">
-                Members only
-              </span>
-            </span>
-          </div>
-          <span className="sr-only">
-            Tip hidden. Join the free Telegram channel to unlock.
+      {/* Score */}
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <TeamRow
+          name={pick.home}
+          logo={pick.homeLogo}
+          score={score?.home ?? null}
+        />
+        <TeamRow
+          name={pick.away}
+          logo={pick.awayLogo}
+          score={score?.away ?? null}
+        />
+      </div>
+
+      {/* The free pick, with its result */}
+      <div className="mt-auto border-t border-white/10 px-4 py-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-white/60">
+            Free in-play pick
           </span>
-          <Link
-            href={TELEGRAM_CHANNEL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-[#03DD3C]/50 py-2.5 text-xs font-bold text-[#03DD3C] transition-colors duration-200 hover:bg-[#03DD3C] hover:text-black"
-          >
-            <TelegramIcon className="h-4 w-4" />
-            UNLOCK ON TELEGRAM
-          </Link>
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-block rounded-full bg-[#03DD3C] px-3 py-1 text-xs font-bold text-black">
-              {match.tip}
+          {pick.postedMinute !== null && (
+            <span className="flex items-center gap-1 text-[11px] font-medium text-white/60">
+              <TelegramIcon className="h-3.5 w-3.5" />
+              posted {pick.postedMinute}&apos;
             </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-block rounded-full bg-[#03DD3C] px-3 py-1 text-xs font-bold text-black">
+            {pick.pick}
+          </span>
+          {pick.odds !== null && (
             <span className="text-xs font-medium text-white/70">
-              @ {match.odds}
+              @ {pick.odds.toFixed(2)}
             </span>
-            {match.outcome === "won" && (
-              <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#03DD3C]/15 px-2.5 py-1 text-[10px] font-bold uppercase text-[#03DD3C]">
-                <Check className="h-3 w-3" />
-                Landed
-              </span>
-            )}
-          </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-white/50">
-            Posted to the channel at {match.sentAt}&apos; — before the score
-            moved.
+          )}
+          <span
+            className={`ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+              result?.tone ?? "bg-white/10 text-white/70"
+            }`}
+          >
+            {ResultIcon && <ResultIcon className="h-3 w-3" aria-hidden="true" />}
+            {result?.label ?? "Pending"}
+          </span>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-white/60">
+          {pick.postedMinute !== null && pick.postedScore
+            ? `Posted at ${pick.postedMinute}' with the score at ${pick.postedScore}.`
+            : "Posted while the match was being played."}
+          {pick.result === "won" && pick.goalMinute !== null
+            ? ` Goal at ${pick.goalMinute}'.`
+            : ""}
+        </p>
+        {pick.paidPick && (
+          <p className="mt-3 flex items-center gap-1.5 border-t border-white/10 pt-3 text-[11px] font-medium text-white/70">
+            <Lock className="h-3.5 w-3.5 text-[#03DD3C]" aria-hidden="true" />
+            VIP members got a second pick on this match.
           </p>
-        </>
-      )}
+        )}
+      </div>
     </div>
-  </div>
-);
-
-const LiveInplaySection: React.FC = () => {
-  const matches = LIVE_MATCHES;
-
-  // One of each is shown as a sample: the first settled call as proof the tips
-  // are real, and the first locked call as the thing the channel unlocks.
-  const proof = matches.find((match) => !match.locked);
-  const locked = matches.find((match) => match.locked);
-  const samples = [proof, locked].filter(Boolean) as InplayMatch[];
-
-  // Mock fixtures carry a fixed kick-off minute; advance it so the section reads
-  // as genuinely live. Replace with the API's own minute once wired up.
-  const [minutes, setMinutes] = useState<Record<string, number>>(() =>
-    Object.fromEntries(samples.map((match) => [match.id, match.minute]))
   );
+};
+
+/** The server's picks, replaced by fresh ones on opening and then every minute while the tab is on screen. */
+function useInplayPicks(initial: InplayPick[]): InplayPick[] {
+  const [picks, setPicks] = useState(initial);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setMinutes((prev) => {
-        const next: Record<string, number> = {};
-        for (const match of samples) {
-          const current = prev[match.id] ?? match.minute;
-          next[match.id] =
-            match.status === "HT" || current >= MAX_MINUTE[match.status]
-              ? current
-              : current + 1;
-        }
-        return next;
-      });
-    }, 60_000);
+    const stop = new AbortController();
+    const load = () => {
+      if (document.hidden) return;
+      fetch(INPLAY_URL, { signal: stop.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body) => {
+          const fresh = inplayPicksOf(body);
+          if (fresh) setPicks(fresh);
+        })
+        .catch(() => {}); // what is on screen stays
+    };
+    load();
+    const timer = setInterval(load, REFRESH_MS);
+    document.addEventListener("visibilitychange", load);
 
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches]);
+    return () => {
+      stop.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, []);
 
-  const liveCount = matches.filter((match) => match.status !== "HT").length;
-  const lockedCount = matches.filter((match) => match.locked).length;
+  return picks;
+}
+
+const LiveInplaySection: React.FC<{ initial: InplayPick[] }> = ({
+  initial,
+}) => {
+  const picks = useInplayPicks(initial);
+  const liveCount = picks.filter((pick) => pick.score?.live).length;
+  const shown = picks.slice(0, SHOWN);
 
   return (
     <section id="live-inplay" className="bg-[#0E121B] py-12 sm:py-24">
@@ -252,7 +281,9 @@ const LiveInplaySection: React.FC = () => {
           <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5">
             <Radio className="h-4 w-4 text-[#03DD3C]" />
             <span className="text-[11px] font-bold uppercase tracking-wide text-white">
-              {liveCount} matches in play right now
+              {liveCount > 0
+                ? `${liveCount} in-play ${liveCount === 1 ? "pick" : "picks"} live right now`
+                : "Latest in-play picks"}
             </span>
           </span>
           <h2 className="mb-2 max-w-2xl text-xl font-bold uppercase leading-tight text-white sm:text-2xl md:text-3xl">
@@ -262,20 +293,17 @@ const LiveInplaySection: React.FC = () => {
             Join the Matchplug Telegram Community
           </p>
           <p className="max-w-xl text-sm text-white/70 sm:text-base">
-            Our analysts call the bet the moment the odds move mid-match. Every
-            alert lands in the free channel before the goal, not after it.
+            We watch the match and post the pick when the live odds move.
+            {shown.length > 0 &&
+              " These are the latest free ones, with the result whether it won or lost."}
           </p>
         </div>
 
-        {/* Two samples: one landed call, one locked call */}
-        {samples.length > 0 && (
+        {/* The two latest matches, a live one first */}
+        {shown.length > 0 && (
           <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-            {samples.map((match) => (
-              <MatchCard
-                key={match.id}
-                match={match}
-                minute={minutes[match.id] ?? match.minute}
-              />
+            {shown.map((pick) => (
+              <MatchCard key={pick.id} pick={pick} />
             ))}
           </div>
         )}
@@ -289,13 +317,11 @@ const LiveInplaySection: React.FC = () => {
 
             <div>
               <h3 className="text-lg font-bold uppercase text-white sm:text-2xl">
-                {lockedCount === 1
-                  ? "1 in-play tip is locked right now"
-                  : `${lockedCount} in-play tips are locked right now`}
+                Get the next in-play pick as it&apos;s posted
               </h3>
               <p className="mt-2 max-w-lg text-sm text-white/70 sm:text-base">
-                Join the free channel and every one unlocks instantly — plus
-                each new call for the rest of today&apos;s fixtures.
+                Free in-play picks go to our Telegram channel while the match is
+                still being played.
               </p>
             </div>
 
@@ -322,11 +348,6 @@ const LiveInplaySection: React.FC = () => {
               <TelegramIcon className="h-6 w-6" />
               JOIN FREE TELEGRAM CHANNEL
             </Link>
-
-            <p className="text-xs text-white/50 sm:text-sm">
-              {CHANNEL_STATS.members} bettors already inside ·{" "}
-              {CHANNEL_STATS.tipsToday} tips posted today
-            </p>
           </div>
         </div>
 

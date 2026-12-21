@@ -22,6 +22,7 @@ import ResultsStrip from "@/components/sections/Server/ResultsStrip";
 // import WhyMatchplug from "@/components/sections/WhyMatchplug";
 import { Suspense } from "react";
 import AboutUsPage from "./about-us/page";
+import { getInplayPicks } from "@/app/Hooks/getInplayPicks";
 import { metadataForRoute } from "@/app/lib/title";
 
 export const metadata = metadataForRoute("/");
@@ -51,7 +52,7 @@ export default async function Page() {
       </Suspense>
       <DirectWinPredictions />
       <VipPicksPromoSection />
-      <LiveInplaySection />
+      <LiveInplaySection initial={await getInplayPicks()} />
       <RealWinsSection />
       {/* Proof right before the price. */}
       <ResultsSection />
