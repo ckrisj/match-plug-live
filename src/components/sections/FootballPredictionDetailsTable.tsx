@@ -37,7 +37,7 @@ export interface MatchPrediction {
   prediction: string;
   away_team_name: string;
   away_team_logo: string;
-  result: string;
+  outcome: string | null;
 }
 
 /** Market published on the homepage, used as the last-resort table here. */

@@ -13,6 +13,7 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { formatParagraphToHTML } from "@/components/utils/helper";
 import PredictionFallbackNotice from "./PredictionFallbackNotice";
 import EmptyPredictionState from "./EmptyPredictionState";
+import OutcomeBadge from "./OutcomeBadge";
 import ExpertTipsFallback from "./ExpertTipsFallback";
 
 
@@ -28,7 +29,7 @@ export interface MatchPrediction {
   prediction: string;
   away_team_name: string;
   away_team_logo: string;
-  result: string;
+  outcome: string | null;
 }
 
 type FootballPredictionTableProps = {
@@ -150,9 +151,7 @@ const FootballPredictionTable = ({
           <td
             className={`text-center py-3  sm:px-6 bg-[#EDF0F9] ${lastTdClass}`}
           >
-            <span className="inline-block text-nowrap bg-green-100 text-green-800 px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-semibold">
-              {match.result}
-            </span>
+            <OutcomeBadge outcome={match.outcome} />
           </td>
         </tr>
       );
@@ -252,12 +251,12 @@ const FootballPredictionTable = ({
           <h1 className="text-[28px] font-bold">
             {slug.heading ?? `About ${slug.displayLabel ?? slug.label}`}
           </h1>
-          <p
+          <div
             className="text-lg"
             dangerouslySetInnerHTML={{
               __html: formatParagraphToHTML(slug.description),
             }}
-          ></p>
+          ></div>
         </div>
       </section>
     </>
