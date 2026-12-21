@@ -5,6 +5,7 @@ import { Loader } from "../Loader";
 import { MarketPredictions } from "@/app/Hooks/getMarketPredictions";
 import PredictionFallbackNotice from "./PredictionFallbackNotice";
 import EmptyPredictionState from "./EmptyPredictionState";
+import OutcomeBadge from "./OutcomeBadge";
 
 interface Team {
   logo: string;
@@ -157,13 +158,7 @@ export function FootballPredictionTableServer({
               <td
                 className={`text-center py-3  sm:px-6 bg-[#EDF0F9] ${lastTdClass}`}
               >
-                <span
-                  className={`inline-block text-nowrap ${
-                    match.result ? "bg-green-100" : ""
-                  } text-green-800 px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-semibold`}
-                >
-                  {match.result ?? "-"}
-                </span>
+                <OutcomeBadge outcome={match.outcome} />
               </td>
             </>
           ) : (
