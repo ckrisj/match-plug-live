@@ -1,47 +1,33 @@
 import React from "react";
 
-import { RESULTS_PACKAGES, getPackageResults } from "@/app/Hooks/getResults";
-import {
-  formatUnits,
-  hasDecidedTips,
-  summarize,
-} from "@/components/utils/results";
+import { getAccaRecord } from "@/app/Hooks/getAccaRecord";
+import { wonLost } from "@/components/results/accaRecord";
 
 /**
- * One line of proof under the hero, linking down to the full results slider.
- * Hidden when the last 7 days have nothing settled to report.
+ * One line of proof under the hero, linking down to the full results. Counts
+ * the same accas over the same 30 days the results block opens on.
  */
 const ResultsStrip = async () => {
-  const results = await getPackageResults(RESULTS_PACKAGES.vip);
+  const record = await getAccaRecord();
 
-  if (!results) {
+  if (!record) {
     return null;
   }
 
-  // The newest period ends yesterday and lists its days oldest first, so its
-  // last seven days are the past week.
-  const week = summarize(
-    results.periods[0].days.slice(-7).flatMap((day) => day.tips),
-  );
+  const { won, lost } = wonLost(record, 30);
 
-  if (!hasDecidedTips(week)) {
+  if (won + lost === 0) {
     return null;
   }
 
   return (
     <div className="border-b border-white/10 bg-[#0C1636] px-4 py-3 text-center text-sm text-white sm:text-base">
       <a href="#results" className="group inline-flex flex-wrap items-center justify-center gap-x-1.5">
-        <span className="font-bold">VIP last 7 days:</span>
+        <span className="font-bold">Accas, last 30 days:</span>
         <span>
-          <span className="font-bold text-[#03DD3C]">{week.won} won</span>
+          <span className="font-bold text-[#03DD3C]">{won} won</span>
           {" · "}
-          <span className="font-bold text-[#FF6B76]">{week.lost} lost</span>
-          {week.units !== null && (
-            <>
-              {" · "}
-              <span className="font-bold">{formatUnits(week.units)}u</span>
-            </>
-          )}
+          <span className="font-bold text-[#FF6B76]">{lost} lost</span>
         </span>
         <span className="font-semibold text-[#03DD3C] underline-offset-4 group-hover:underline">
           → See results

@@ -53,8 +53,7 @@ export default async function Page() {
       <VipPicksPromoSection />
       <LiveInplaySection />
       <RealWinsSection />
-      {/* Proof right before the price: the VIP tab leads into the VIP plan
-          and the Elite tab into the Elite card below it. */}
+      {/* Proof right before the price. */}
       <ResultsSection />
       <PricingPlans />
       <MeetOurExperts />
