@@ -16,7 +16,7 @@ import { getMarketPredictions } from "@/app/Hooks/getMarketPredictions";
 const CORE_MARKETS = [
   // The homepage block publishes this one, so it matters most.
   "Free Expert Tips",
-  "Straight Win",
+  "1X2 - Win Draw Win",
   "Over 2.5 Goals",
   "Under 2.5 Goals",
   "BTTS/GG",

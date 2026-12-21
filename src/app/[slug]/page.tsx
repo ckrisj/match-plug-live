@@ -62,10 +62,9 @@ const descriptions = [
   },
   {
     link: "free-football-predictions-1x2",
-    // `label` stays "Straight Win" because it is the market key the predictions
-    // API is queried with; only the public-facing name changed.
-    label: "Straight Win",
-    displayLabel: "1X2 - Win Draw Win",
+    // Must match the app's market name exactly: the predictions API is queried
+    // with it. The app renamed this market from "Straight Win".
+    label: "1X2 - Win Draw Win",
     description:
       "Football betting has grown quickly in popularity in recent years and one of the most \ncommon bets for football is the 1x2 bet called the Straight Win. This straight win bet is one \nof the simplest bets to make with solid returns, and with the help of Matchplug.com you \ncan find football super tips for any major football game in just a few clicks of the mouse.\n\nThe 1x2 bet is quite straightforward and easy to understand, making it perfect for both new\nand experienced football bettors. When you make a 1x2 bet, you are essentially predicting \nwhich team will win the match. If you bet on the home team to win, it is referred to as 1, \nwhile the away team is 2 and a draw would be x. As an example, a bet of 1 would be \nbetting on the home team to win the match, and a bet of 2 is for the away team.\n\nSince Sure six straight win Today betting is one of the most basic bets on football, you can \npick up solid wins by going with the home team, as they usually have the home field \nadvantage. This is why at Matchplug.com, we match you up with the best odds \nrespectively in order to increase your chance of winning. With a simple but highly efficient \nsearch engine, you can compare multiple odds at once and quickly choose the best option \nto place your bet.",
   },
