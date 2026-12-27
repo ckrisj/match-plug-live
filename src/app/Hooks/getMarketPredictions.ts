@@ -21,6 +21,21 @@ const LOOKAHEAD_DAYS = 5;
  */
 const REVALIDATE_SECONDS = 300;
 
+/**
+ * Days before yesterday are settled: their picks and Won/Lost outcomes no
+ * longer change, so a response covering only those days is kept for a day.
+ * Every cached response is rewritten when it expires, and on Vercel each
+ * rewrite is billed, so refreshing settled days every five minutes was most of
+ * the site's Runtime Cache writes.
+ */
+const SETTLED_REVALIDATE_SECONDS = 86400;
+
+const revalidateFor = (lastDate: string) => {
+  const yesterday = DateTime.now().minus({ days: 1 }).toISODate() ?? "";
+
+  return lastDate < yesterday ? SETTLED_REVALIDATE_SECONDS : REVALIDATE_SECONDS;
+};
+
 export interface MarketPredictions {
   /** Rows to render. Empty only if no day in the window had any. */
   predictions: MatchPrediction[];
@@ -34,14 +49,19 @@ export interface MarketPredictions {
   nextDate: string | null;
 }
 
+type DatedPrediction = MatchPrediction & { date?: string };
+
 /**
  * Fetched with `fetch` rather than axios so Next can cache the response.
  * The market key can contain spaces ("Mix Chance"), hence URLSearchParams.
+ * One day is asked for with `date`, a window with `from` and `to`; every row
+ * carries the day it was published for.
  */
 async function fetchPredictions(
   market: string,
-  date: string,
-): Promise<MatchPrediction[]> {
+  from: string,
+  to: string = from,
+): Promise<DatedPrediction[]> {
   const base = process.env.NEXT_PUBLIC_BLOG_ADMIN_API_URL;
 
   if (!base) {
@@ -49,31 +69,42 @@ async function fetchPredictions(
     return [];
   }
 
-  const url = new URL(`${base}/api/predictions`);
-  url.searchParams.set("date", date);
+  // Trailing slash: user.matchplug.com 308-redirects the bare path, which cost
+  // a second function call on every refresh.
+  const url = new URL(`${base}/api/predictions/`);
+
+  if (from === to) {
+    url.searchParams.set("date", from);
+  } else {
+    url.searchParams.set("from", from);
+    url.searchParams.set("to", to);
+  }
+
   url.searchParams.set("market", market);
+
+  const span = from === to ? from : `${from}..${to}`;
 
   try {
     const response = await fetch(url, {
       headers: {
         "MATCHPLUG-API-KEY": process.env.NEXT_PUBLIC_BLOG_ADMIN_API_KEY ?? "",
       },
-      next: { revalidate: REVALIDATE_SECONDS },
+      next: { revalidate: revalidateFor(to) },
     });
 
     if (!response.ok) {
       console.error(
-        `Predictions responded ${response.status} for "${market}" on ${date}`,
+        `Predictions responded ${response.status} for "${market}" on ${span}`,
       );
       return [];
     }
 
     const body = await response.json();
 
-    return Array.isArray(body) ? (body as MatchPrediction[]) : [];
+    return Array.isArray(body) ? (body as DatedPrediction[]) : [];
   } catch (error) {
     console.error(
-      `Predictions request failed for "${market}" on ${date}:`,
+      `Predictions request failed for "${market}" on ${span}:`,
       error,
     );
     return [];
@@ -114,10 +145,10 @@ export async function getMarketPredictions(
     };
   }
 
-  // Nothing for the requested day. Probe the surrounding days in parallel — a
-  // sequential walk would add a round trip for every empty day in the gap.
-  // A forward-looking view skips the backward window entirely rather than
-  // paying for ten requests whose result it would discard.
+  // Nothing for the requested day. Read the surrounding days in one request
+  // rather than one per day: each request is its own cache entry, and sixteen
+  // of them per empty market page were rewritten every five minutes. A
+  // forward-looking view skips the backward window entirely.
   const earlier =
     fallback === "none"
       ? []
@@ -128,10 +159,26 @@ export async function getMarketPredictions(
     shiftDays(requestedDate, index + 1),
   );
 
-  const [earlierResults, laterResults] = await Promise.all([
-    Promise.all(earlier.map((date) => fetchPredictions(market, date))),
-    Promise.all(later.map((date) => fetchPredictions(market, date))),
-  ]);
+  const windowStart = earlier.length
+    ? earlier[earlier.length - 1]
+    : later[0];
+  const windowEnd = later[later.length - 1];
+
+  const rows = await fetchPredictions(market, windowStart, windowEnd);
+
+  const byDay = new Map<string, MatchPrediction[]>();
+
+  for (const row of rows) {
+    // The API returns a plain date, but slice in case it ever sends a timestamp.
+    const day = String(row.date ?? "").slice(0, 10);
+
+    if (day && day !== requestedDate) {
+      byDay.set(day, [...(byDay.get(day) ?? []), row]);
+    }
+  }
+
+  const earlierResults = earlier.map((date) => byDay.get(date) ?? []);
+  const laterResults = later.map((date) => byDay.get(date) ?? []);
 
   // Both windows are ordered nearest-first, so the first hit is the closest day.
   const mostRecent = earlierResults.findIndex((rows) => rows.length);

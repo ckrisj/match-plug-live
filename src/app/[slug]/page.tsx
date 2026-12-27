@@ -252,6 +252,26 @@ export async function generateMetadata({
   return metadataForRoute(`/${slug}`);
 }
 
+/**
+ * Only a real day within the archive window is passed on. Any other ?date=
+ * value (a typo, a crawler-made link) used to become its own cached upstream
+ * request; it now shows today's page instead.
+ */
+const usableDate = (value: string | string[] | undefined): string => {
+  const today = DateTime.now().toISODate() ?? "";
+  const raw = Array.isArray(value) ? value[0] : value;
+
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return today;
+  }
+
+  const day = DateTime.fromISO(raw);
+  const earliest = DateTime.now().minus({ years: 2 }).toISODate() ?? "";
+  const latest = DateTime.now().plus({ days: 30 }).toISODate() ?? "";
+
+  return day.isValid && raw >= earliest && raw <= latest ? raw : today;
+};
+
 const Page = async ({ params, searchParams }: PageParams) => {
   const { slug: pageSlug } = await params;
 
@@ -283,7 +303,7 @@ const Page = async ({ params, searchParams }: PageParams) => {
   return (
     <>
       <FootballPredictionDetailsTable
-        currentDate={date ?? DateTime.now().toISODate()}
+        currentDate={usableDate(date)}
         slug={title}
       />
       <MarketFAQSection slug={pageSlug} />
