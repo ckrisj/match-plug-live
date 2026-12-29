@@ -9,6 +9,21 @@ type Props = {
   }>;
 };
 
+/**
+ * Posts are rendered on the first visit, then cached at the edge and
+ * refreshed in the background at most every 15 minutes. Without this the
+ * route rendered on every request: each crawler hit on any of the ~6k posts
+ * ran a function and a Runtime Cache read/write.
+ */
+export const revalidate = 900;
+
+/** No posts are built ahead of time; any slug is rendered on demand. */
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
+
 async function getPost(slug: string) {
   const response = await fetch(
     `${API_URL}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}`,
@@ -19,8 +34,10 @@ async function getPost(slug: string) {
     },
   );
 
+  // Throw rather than return null: a failed background refresh then keeps
+  // serving the last good page instead of caching a 404 for 15 minutes.
   if (!response.ok) {
-    return null;
+    throw new Error(`WordPress responded ${response.status} for post "${slug}"`);
   }
 
   const posts = await response.json();
