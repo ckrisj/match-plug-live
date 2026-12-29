@@ -31,8 +31,6 @@ export function BlogDetailPage({
 }) {
   const data = structuredData;
 
-  console.log("data", data);
-
   useEffect(() => {
     if (data?.categories?.length > 0) {
       setCategories(data?.categories || []);
